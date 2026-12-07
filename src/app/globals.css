@@ -1,26 +1,524 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root,
+html.dark {
+  /* 3-color system: ink Â· mint Â· brass */
+  --ink: #070a09;
+  --ink-raised: #0e1311;
+  --ink-hover: #151b18;
+  --mint: #2ec4a0;
+  --mint-dim: #1a7a64;
+  --mint-soft: color-mix(in srgb, var(--mint) 16%, transparent);
+  --brass: #d4a017;
+  --brass-soft: color-mix(in srgb, var(--brass) 18%, transparent);
+
+  --foreground: #e8ecea;
+  --muted: #8b9691;
+  --border: #1c2420;
+  --danger: #e45d5d;
+  --danger-soft: color-mix(in srgb, var(--danger) 18%, transparent);
+
+  --on-accent: #070a09;
+  --background: var(--ink);
+  --selection: color-mix(in srgb, var(--mint) 35%, transparent);
+  color-scheme: dark;
+}
+
+html.light {
+  --ink: #f3f6f4;
+  --ink-raised: #ffffff;
+  --ink-hover: #e7ece9;
+  --mint: #1fa887;
+  --mint-dim: #178a6d;
+  --mint-soft: color-mix(in srgb, var(--mint) 12%, transparent);
+  --brass: #c49214;
+  --brass-soft: color-mix(in srgb, var(--brass) 14%, transparent);
+
+  --foreground: #101614;
+  --muted: #5d6b64;
+  --border: #d7deda;
+  --danger: #d64545;
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+
+  --on-accent: #070a09;
+  --background: var(--ink);
+  --selection: color-mix(in srgb, var(--mint) 28%, transparent);
+  color-scheme: light;
+}
+
+/* Sidebar always stays dark */
+.sidebar-panel {
+  --ink: #070a09;
+  --ink-raised: #0e1311;
+  --ink-hover: #151b18;
+  --mint: #2ec4a0;
+  --mint-dim: #1a7a64;
+  --mint-soft: color-mix(in srgb, var(--mint) 16%, transparent);
+  --brass: #d4a017;
+  --brass-soft: color-mix(in srgb, var(--brass) 18%, transparent);
+  --foreground: #e8ecea;
+  --muted: #8b9691;
+  --border: #1c2420;
+  --danger: #e45d5d;
+  --danger-soft: color-mix(in srgb, var(--danger) 18%, transparent);
+  --on-accent: #070a09;
+  --background: var(--ink);
+  color-scheme: dark;
+  color: var(--foreground);
 }
 
 @theme inline {
-  --color-background: var(--background);
+  --color-ink: var(--ink);
+  --color-ink-raised: var(--ink-raised);
+  --color-ink-hover: var(--ink-hover);
+  --color-mint: var(--mint);
+  --color-mint-dim: var(--mint-dim);
+  --color-mint-soft: var(--mint-soft);
+  --color-brass: var(--brass);
+  --color-brass-soft: var(--brass-soft);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-accent: var(--on-accent);
+  --color-background: var(--background);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  border-color: var(--border);
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--foreground);
+}
+
+html {
+  color-scheme: dark;
+}
+
+html.light {
+  color-scheme: light;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+input,
+button,
+textarea,
+select {
+  caret-color: var(--mint);
+}
+
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Custom scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes gift-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.promo-gift {
+  animation: gift-float 3.5s ease-in-out infinite;
+}
+
+/* Lamp theme toggle (cord physics run in JS; this is just focus styling) */
+.lamp-bead:focus-visible .lamp-bead-dot {
+  stroke: var(--mint);
+  stroke-width: 2;
+}
+
+/* Login */
+.login-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black, transparent 80%);
+}
+
+/* Till-roll paper with a torn zig-zag bottom edge. */
+.receipt-paper {
+  background:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.08), transparent 14px),
+    #f6f3ea;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.6);
+  --tear: 8px;
+  mask:
+    linear-gradient(black, black) top / 100% calc(100% - var(--tear)) no-repeat,
+    conic-gradient(from -45deg at bottom, transparent, black 1deg 89deg, transparent 90deg) bottom / calc(var(--tear) * 2) var(--tear) repeat-x;
+}
+
+.receipt-line-in {
+  animation: receipt-print 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes receipt-print {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.login-sheen {
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+  background-size: 250% 100%;
+  background-position: 130% 0;
+  transition: background-position 0.8s ease;
+}
+button:hover > .login-sheen {
+  background-position: -30% 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt-line-in {
+    animation: none;
+  }
+  .login-sheen {
+    transition: none;
+  }
+}
+
+/* Christmas returns banner */
+.xmas-flake {
+  animation-name: xmas-snow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  opacity: 0;
+}
+
+@keyframes xmas-snow {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-14px, 110px);
+    opacity: 0;
+  }
+}
+
+/* The extra days, shimmering until you opt in. */
+.xmas-extend {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--brass) 35%, transparent),
+    var(--brass) 50%,
+    color-mix(in srgb, var(--brass) 35%, transparent)
+  );
+  background-size: 200% 100%;
+  animation: xmas-sweep 2.8s linear infinite;
+}
+
+@keyframes xmas-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.xmas-gift {
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.xmas-banner:hover .xmas-gift {
+  transform: rotate(-10deg) scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-gift,
+  .xmas-flake,
+  .xmas-extend {
+    animation: none;
+  }
+  .xmas-flake {
+    display: none;
+  }
+  .xmas-gift {
+    transition: none;
+  }
+}
+
+/* Listings drawer */
+.drawer-panel {
+  animation: drawer-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.drawer-scrim {
+  animation: scrim-in 0.25s ease-out both;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* AdBoost range */
+.boost-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--brass) 0 var(--fill, 0%),
+    var(--ink-hover) var(--fill, 0%) 100%
+  );
+  cursor: pointer;
+}
+.boost-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 18px;
+  width: 18px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--brass);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.boost-range::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--brass);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-panel,
+  .drawer-scrim {
+    animation: none;
+  }
+}
+
+/* Dropdown menu */
+.menu-pop {
+  transform-origin: top right;
+  animation: menu-pop 0.14s ease-out both;
+}
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-pop {
+    animation: none;
+  }
+}
+
+/* AdBoost empty state */
+.boost-orbit::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--brass) 35%, transparent);
+  animation: orbit-pulse 2.4s ease-out infinite;
+}
+@keyframes orbit-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boost-orbit::after {
+    animation: none;
+  }
+}
+
+/* Horizontal rails */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Login → dashboard transition: panels slide up from the bottom */
+.pt-panel-in,
+.pt-panel-hold,
+.pt-panel-out {
+  display: block;
+  background: var(--ink-raised);
+  border-top: 2px solid var(--mint);
+}
+.pt-panel-hold {
+  border-top-color: transparent;
+}
+.pt-panel-in {
+  animation-name: pt-panel-in;
+  animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  animation-fill-mode: both;
+}
+.pt-panel-out {
+  border-top-color: transparent;
+  border-bottom: 2px solid var(--mint);
+  animation-name: pt-panel-out;
+  animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  animation-fill-mode: both;
+}
+@keyframes pt-panel-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes pt-panel-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-100%);
+  }
+}
+.pt-mark-in {
+  animation: pt-mark-in 0.5s 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.pt-mark-out {
+  animation: pt-mark-out 0.3s ease-in both;
+}
+@keyframes pt-mark-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+@keyframes pt-mark-out {
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+.pt-progress {
+  width: 30%;
+  animation: pt-progress 1.1s ease-in-out infinite;
+}
+@keyframes pt-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-panel-in,
+  .pt-panel-out,
+  .pt-mark-in,
+  .pt-mark-out,
+  .pt-progress {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
+}
+
+/* Global loader */
+.loader-delay {
+  animation: loader-in 0.3s 0.15s ease-out both;
+}
+@keyframes loader-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.loader-pulse {
+  animation: loader-pulse 1.8s ease-out infinite;
+}
+@keyframes loader-pulse {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-delay,
+  .loader-pulse {
+    animation: none;
+  }
+  .loader-pulse {
+    display: none;
+  }
 }
