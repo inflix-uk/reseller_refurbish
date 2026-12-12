@@ -6,7 +6,8 @@ import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { LampToggle } from "@/components/lamp-toggle";
 import { getPolicy } from "@/lib/legal-data";
-import { growNav, mainNav, sellerProfile } from "@/lib/nav";
+import { growNav, mainNav } from "@/lib/nav";
+import { useSeller } from "@/components/seller-session";
 
 const LABELS: Record<string, string> = {
   team: "Team",
@@ -70,11 +71,12 @@ function Crumbs() {
 }
 
 export function TopBar() {
+  const { seller } = useSeller();
   return (
     <header className="relative z-20 flex h-14 shrink-0 items-center gap-4 border-b border-border bg-background/85 pr-4 pl-6 backdrop-blur lg:pl-10">
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
         <Link href="/" className="shrink-0 text-muted transition-colors hover:text-foreground">
-          {sellerProfile.company}
+          {seller?.company || "Refurb Market"}
         </Link>
         {/* The path is only known at request time on dynamic routes, so it streams in. */}
         <Suspense fallback={null}>

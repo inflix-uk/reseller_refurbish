@@ -1,5 +1,5 @@
-import { PayoutsPageView } from "@/components/payouts-page";
+import { SellerPayouts } from "@/components/seller-payouts";
 
 export default function PayoutsPage() {
-  return <PayoutsPageView />;
+  return <SellerPayouts />;
 }

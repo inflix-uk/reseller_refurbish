@@ -2,6 +2,7 @@ import { BadgePoundSterling, ShieldCheck, Truck } from "lucide-react";
 import { LampToggle } from "@/components/lamp-toggle";
 import { LoginForm } from "@/components/login-form";
 import { LoginShowcase } from "@/components/login-showcase";
+import { STOREFRONT_URL } from "@/lib/api";
 
 export default function LoginPage() {
   return (
@@ -22,13 +23,13 @@ export default function LoginPage() {
 
         <div className="relative flex items-center gap-3 px-10 pt-8">
           <span data-login-logo className="flex h-9 w-9 items-center justify-center rounded-full bg-mint text-sm font-semibold text-on-accent">
-            SD
+            RM
           </span>
           <div>
             <p className="text-sm font-semibold text-foreground">
               Seller Dashboard
             </p>
-            <p className="text-xs text-muted">A1 Tech Deals marketplace</p>
+            <p className="text-xs text-muted">Refurb Market seller portal</p>
           </div>
         </div>
 
@@ -48,9 +49,9 @@ export default function LoginPage() {
 
           <ul className="flex flex-wrap gap-2">
             {[
-              [Truck, "99.1% on-time dispatch"],
-              [BadgePoundSterling, "Daily payouts"],
-              [ShieldCheck, "A1 handles disputes"],
+              [Truck, "Ship with your own carrier"],
+              [BadgePoundSterling, "Clear fees and payouts"],
+              [ShieldCheck, "Refurb Market handles payments"],
             ].map(([Icon, label]) => {
               const I = Icon as typeof Truck;
               return (
@@ -70,7 +71,7 @@ export default function LoginPage() {
         <div className="flex h-14 items-center justify-between px-6 lg:justify-end">
           <span className="flex items-center gap-2 lg:hidden">
             <span data-login-logo className="flex h-8 w-8 items-center justify-center rounded-full bg-mint text-xs font-semibold text-on-accent">
-              SD
+              RM
             </span>
             <span className="text-sm font-semibold text-foreground">
               Seller Dashboard
@@ -94,8 +95,8 @@ export default function LoginPage() {
         </div>
 
         <p className="px-6 pb-6 text-center text-xs text-muted">
-          New to A1 Tech Deals?{" "}
-          <a href="#" className="font-medium text-mint hover:underline">
+          New to Refurb Market?{" "}
+          <a href={`${STOREFRONT_URL}/seller/register`} className="font-medium text-mint hover:underline">
             Apply to sell
           </a>
         </p>

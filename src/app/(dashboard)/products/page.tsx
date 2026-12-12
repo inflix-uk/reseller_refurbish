@@ -1,5 +1,5 @@
-import { ProductsPageView } from "@/components/products-page";
+import { SellerCatalogue } from "@/components/seller-catalogue";
 
 export default function ProductsPage() {
-  return <ProductsPageView />;
+  return <SellerCatalogue />;
 }

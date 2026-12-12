@@ -1,7 +1,5 @@
-import { AddProductPageView } from "@/components/add-product-page";
-
-export const metadata = { title: "Add product" };
+import { redirect } from "next/navigation";
 
 export default function AddProductPage() {
-  return <AddProductPageView />;
+  redirect("/my-products");
 }

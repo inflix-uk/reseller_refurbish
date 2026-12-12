@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Seller Dashboard",
-  description: "Seller dashboard admin panel",
+  title: "Refurb Market Seller Portal",
+  description: "Manage your Refurb Market listings, orders and payouts",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

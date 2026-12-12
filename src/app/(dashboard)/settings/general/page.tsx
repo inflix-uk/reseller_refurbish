@@ -1,7 +1,5 @@
-import { SettingsGeneralView } from "@/components/settings-general";
+import { SellerSettings } from "@/components/seller-settings";
 
-export const metadata = { title: "Settings" };
-
-export default function SettingsGeneralPage() {
-  return <SettingsGeneralView />;
+export default function GeneralSettingsPage() {
+  return <SellerSettings />;
 }

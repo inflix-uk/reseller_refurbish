@@ -1,10 +1,5 @@
-import { Suspense } from "react";
-import { MyProductsPageView } from "@/components/my-products-page";
+import { SellerProductRequests } from "@/components/seller-product-requests";
 
 export default function MyProductsPage() {
-  return (
-    <Suspense>
-      <MyProductsPageView />
-    </Suspense>
-  );
+  return <SellerProductRequests />;
 }

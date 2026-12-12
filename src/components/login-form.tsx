@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { coverScreen, visibleRect } from "@/components/page-transition";
 import { useRouter } from "next/navigation";
+import { api, setToken, type Seller } from "@/lib/api";
 import {
   ArrowRight,
   Check,
@@ -51,10 +52,9 @@ async function flyOrb(from: { x: number; y: number }, to: { x: number; y: number
 
 export function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState("ali@zextons.com");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(true);
   const [capsLock, setCapsLock] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
@@ -82,7 +82,18 @@ export function LoginForm() {
     if (!password.trim()) return setError("Enter your password to continue.");
 
     setPhase("loading");
-    await wait(700);
+    try {
+      const r = await api<{ token: string; seller: Seller }>("/seller/login", {
+        method: "POST",
+        body: { email: email.trim(), password },
+        auth: false,
+      });
+      setToken(r.token);
+    } catch (err) {
+      setPhase("idle");
+      return setError(err instanceof Error ? err.message : "Sign in failed. Please try again.");
+    }
+    await wait(150);
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const logo = visibleRect("[data-login-logo]");
@@ -141,23 +152,6 @@ export function LoginForm() {
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </Field>
-        <div className="flex items-center justify-between text-xs">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-muted select-none hover:text-foreground">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="peer sr-only"
-            />
-            <span className="flex h-4 w-4 items-center justify-center rounded border border-border bg-ink text-on-accent transition-colors peer-checked:border-mint peer-checked:bg-mint peer-focus-visible:ring-2 peer-focus-visible:ring-mint/40">
-              {remember && <Check className="h-3 w-3" strokeWidth={3} />}
-            </span>
-            Keep me signed in
-          </label>
-          <button type="button" className="text-mint hover:underline">
-            Forgot password?
-          </button>
-        </div>
         {capsLock && (
           <p className="inline-flex items-center gap-1.5 text-xs text-brass">
             <TriangleAlert className="h-3.5 w-3.5" /> Caps Lock is on

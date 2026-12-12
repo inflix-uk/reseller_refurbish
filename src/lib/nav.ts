@@ -24,6 +24,10 @@ export type NavItem = {
   icon: LucideIcon;
 };
 
+/**
+ * Phase 1 (live data): Home, Orders, Listings, Products, My products, Payouts.
+ * The other tabs still show their demo screens and will be connected later.
+ */
 export const mainNav: NavItem[] = [
   { label: "Home", href: "/", icon: Home },
   { label: "Orders", href: "/orders", icon: ShoppingBag },
@@ -46,10 +50,11 @@ export const growNav: NavItem[] = [
   { label: "Refer a seller", href: "/refer", icon: UserPlus },
 ];
 
+/** Placeholder used by later-phase demo screens (Team). The real seller comes from the session. */
 export const sellerProfile = {
-  name: "Muhammad Ali",
+  name: "Seller",
   role: "Seller",
-  initials: "MA",
-  email: "ali@zextons.co.uk",
-  company: "ZEXTONS LIMITED",
+  initials: "S",
+  email: "",
+  company: "Refurb Market seller",
 };

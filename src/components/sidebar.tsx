@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   ChevronsUpDown,
   LogOut,
@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { SidebarSearch } from "@/components/command-palette";
-import { growNav, mainNav, sellerProfile } from "@/lib/nav";
+import { growNav, mainNav } from "@/lib/nav";
+import { sellerInitials, sellerName, useSeller } from "@/components/seller-session";
 
 type NavLinkProps = { href: string; label: string; icon: LucideIcon };
 
@@ -56,8 +57,8 @@ function NavLinkView({ href, label, icon: Icon, active }: NavLinkProps & { activ
 }
 
 export function Sidebar() {
-  const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const { seller, signOut } = useSeller();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -86,11 +87,11 @@ export function Sidebar() {
     <aside className="sidebar-panel flex h-dvh w-64 shrink-0 flex-col overflow-hidden border-r border-border bg-ink-raised">
       <div className="flex items-center gap-3 px-4 py-5">
         <div data-sidebar-logo className="flex h-9 w-9 items-center justify-center rounded-full bg-mint text-sm font-semibold text-on-accent">
-          SD
+          RM
         </div>
         <div>
           <p className="text-sm font-semibold text-foreground">Seller Dashboard</p>
-          <p className="text-xs text-muted">{sellerProfile.company}</p>
+          <p className="text-xs text-muted">{seller?.company}</p>
         </div>
       </div>
 
@@ -104,26 +105,28 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="mt-auto shrink-0 border-t border-border px-2 pt-3 pb-1">
-        <p className="px-3 pb-2 text-[11px] font-medium tracking-wide text-muted uppercase">
-          Grow
-        </p>
-        <div className="space-y-0.5">
-          {growNav.map((item) => (
-            <NavLink key={item.href} {...item} />
-          ))}
+      {growNav.length > 0 ? (
+        <div className="mt-auto shrink-0 border-t border-border px-2 pt-3 pb-1">
+          <p className="px-3 pb-2 text-[11px] font-medium tracking-wide text-muted uppercase">
+            Grow
+          </p>
+          <div className="space-y-0.5">
+            {growNav.map((item) => (
+              <NavLink key={item.href} {...item} />
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="relative shrink-0 border-t border-border p-3" ref={menuRef}>
         {menuOpen ? (
           <div className="absolute bottom-[calc(100%-4px)] left-3 z-50 w-56 overflow-hidden rounded-xl border border-border bg-ink-raised shadow-[0_16px_40px_rgba(0,0,0,0.45)]">
             <div className="border-b border-border px-3 py-3">
               <p className="text-sm font-semibold text-foreground">
-                {sellerProfile.name}
+                {sellerName(seller)}
               </p>
-              <p className="mt-0.5 text-xs text-muted">{sellerProfile.email}</p>
-              <p className="text-xs text-muted">{sellerProfile.company}</p>
+              <p className="mt-0.5 text-xs text-muted">{seller?.email}</p>
+              <p className="text-xs text-muted">{seller?.company}</p>
             </div>
             <div className="p-1.5">
               <button
@@ -139,14 +142,6 @@ export function Sidebar() {
                 {theme === "dark" ? "Light mode" : "Dark mode"}
               </button>
               <Link
-                href="/settings/general"
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-muted transition-colors hover:bg-ink-hover hover:text-foreground"
-              >
-                <Settings className="h-4 w-4" />
-                Settings
-              </Link>
-              <Link
                 href="/team"
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-muted transition-colors hover:bg-ink-hover hover:text-foreground"
@@ -154,11 +149,19 @@ export function Sidebar() {
                 <Users className="h-4 w-4" />
                 Manage Team
               </Link>
+              <Link
+                href="/settings/general"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-muted transition-colors hover:bg-ink-hover hover:text-foreground"
+              >
+                <Settings className="h-4 w-4" />
+                Settings
+              </Link>
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
-                  router.push("/login");
+                  signOut();
                 }}
                 className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-danger transition-colors hover:bg-danger-soft"
               >
@@ -179,13 +182,13 @@ export function Sidebar() {
           }`}
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brass-soft text-xs font-semibold text-brass">
-            {sellerProfile.initials}
+            {sellerInitials(seller)}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-foreground">
-              {sellerProfile.name}
+              {sellerName(seller)}
             </p>
-            <p className="truncate text-xs text-muted">{sellerProfile.role}</p>
+            <p className="truncate text-xs text-muted">Seller</p>
           </div>
           <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted" />
         </button>

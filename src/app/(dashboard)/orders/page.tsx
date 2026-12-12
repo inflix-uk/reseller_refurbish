@@ -1,5 +1,5 @@
-import { OrdersPageView } from "@/components/orders-page";
+import { SellerOrders } from "@/components/seller-orders";
 
 export default function OrdersPage() {
-  return <OrdersPageView />;
+  return <SellerOrders />;
 }
