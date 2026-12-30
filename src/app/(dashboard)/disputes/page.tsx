@@ -1,5 +1,5 @@
-import { DisputesPageView } from "@/components/disputes-page";
+import { SellerDisputes } from "@/components/seller-disputes";
 
 export default function DisputesPage() {
-  return <DisputesPageView />;
+  return <SellerDisputes />;
 }

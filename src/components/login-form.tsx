@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { coverScreen, visibleRect } from "@/components/page-transition";
 import { useRouter } from "next/navigation";
-import { api, setToken, type Seller } from "@/lib/api";
+import { API_URL, setToken, type Seller } from "@/lib/api";
 import {
   ArrowRight,
   Check,
@@ -65,6 +66,14 @@ export function LoginForm() {
     router.prefetch("/");
   }, [router]);
 
+  // Sent here because the session ended (password changed, access removed, expired).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("ended") !== "1") return;
+    // After hydration, so the server and first client render match.
+    const t = window.setTimeout(() => setError("Your session has ended. Please sign in again."), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
   // Pages stay mounted (hidden) after navigating away, so put the form
   // back to its idle state when this page is hidden.
   useLayoutEffect(
@@ -83,15 +92,22 @@ export function LoginForm() {
 
     setPhase("loading");
     try {
-      const r = await api<{ token: string; seller: Seller }>("/seller/login", {
+      // Plain fetch (not api()) so a refusal can carry the admin's reason (`note`).
+      const res = await fetch(`${API_URL}/seller/login`, {
         method: "POST",
-        body: { email: email.trim(), password },
-        auth: false,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
       });
+      const r = (await res.json().catch(() => ({}))) as { token?: string; seller?: Seller; message?: string; note?: string };
+      if (!res.ok || !r.token) {
+        setPhase("idle");
+        const reason = r.note ? ` Reason: ${r.note}` : "";
+        return setError(`${r.message || "Sign in failed. Please try again."}${reason}`);
+      }
       setToken(r.token);
-    } catch (err) {
+    } catch {
       setPhase("idle");
-      return setError(err instanceof Error ? err.message : "Sign in failed. Please try again.");
+      return setError("Can't reach the server. Check your connection and try again.");
     }
     await wait(150);
 
@@ -152,11 +168,18 @@ export function LoginForm() {
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </Field>
-        {capsLock && (
-          <p className="inline-flex items-center gap-1.5 text-xs text-brass">
-            <TriangleAlert className="h-3.5 w-3.5" /> Caps Lock is on
-          </p>
-        )}
+        <div className="flex items-center justify-between gap-3">
+          {capsLock ? (
+            <p className="inline-flex items-center gap-1.5 text-xs text-brass">
+              <TriangleAlert className="h-3.5 w-3.5" /> Caps Lock is on
+            </p>
+          ) : (
+            <span />
+          )}
+          <Link href="/forgot-password" className="text-xs font-medium text-mint hover:underline">
+            Forgot password?
+          </Link>
+        </div>
       </div>
 
       {error && (

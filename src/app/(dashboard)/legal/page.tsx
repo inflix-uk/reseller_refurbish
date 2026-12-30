@@ -1,5 +1,5 @@
-import { LegalHubView } from "@/components/legal-pages";
+import { SellerLegalHub } from "@/components/seller-growth-legal";
 
 export default function LegalPage() {
-  return <LegalHubView />;
+  return <SellerLegalHub />;
 }

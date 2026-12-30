@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { FileSpreadsheet, Pencil, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { api, media } from "@/lib/api";
-import { gbp, netOf } from "@/lib/format";
+import { gbp } from "@/lib/format";
 import { Button, Card, Empty, ErrorNote, Field, Loading, Page, PageHeader, Pill, inputCls , Thumb } from "@/components/ui";
+import { BulkEditDialog, CsvUploadDialog } from "@/components/seller-listings-bulk";
 
 export type Offer = {
   _id: string;
+  variantId: string;
   productName: string;
   variantName: string;
   image: string;
@@ -17,36 +19,77 @@ export type Offer = {
   stock: number;
   cost: number;
   active: boolean;
-  status: "featured" | "outbid" | "oos" | "paused";
+  status: "featured" | "outbid" | "oos" | "paused" | "blocked";
+  /** Refurb Market took the listing down (admin moderation). */
+  moderation?: { blocked?: boolean; reason?: string } | null;
   winningPrice: number | null;
   competitors: number;
+  /** Per-listing overrides; null = the seller's default. */
+  dispatchDays?: number | null;
+  lowStockThreshold?: number | null;
+  /** What applies to this listing. */
+  dispatchDaysEffective?: number;
+  dispatchLabel?: string;
+  lowStockLevel?: number;
+  lowStock?: boolean;
+  /** The fee a sale really carries (seller / category rule + AdBoost). */
+  fees?: { commissionRate: number; fixedFee: number; boostRate?: number } | null;
 };
 
 type Fees = { commissionRate: number; fixedFee: number };
+type Defaults = { dispatchDays: number; lowStockThreshold: number };
+
+export const DISPATCH_OPTIONS = [
+  { value: 0, label: "Same working day" },
+  { value: 1, label: "1 working day" },
+  { value: 2, label: "2 working days" },
+  { value: 3, label: "3 working days" },
+  { value: 4, label: "4 working days" },
+  { value: 5, label: "5 working days" },
+];
+
+/** What the seller keeps from one sale of this listing at this price. */
+const youGet = (o: Offer, price: number, fallback: Fees) => {
+  const f = o.fees || fallback;
+  const boost = o.fees?.boostRate || 0;
+  return Math.max(0, price * (1 - f.commissionRate - boost) - f.fixedFee);
+};
 
 const STATUS: Record<Offer["status"], { label: string; tone: "mint" | "brass" | "danger" | "muted"; help: string }> = {
   featured: { label: "Live", tone: "mint", help: "Your offer is the one customers buy." },
   outbid: { label: "Outbid", tone: "brass", help: "Another seller is cheaper, so their offer is shown." },
   oos: { label: "Out of stock", tone: "danger", help: "Add stock to sell again." },
   paused: { label: "Paused", tone: "muted", help: "Hidden from customers until you turn it on." },
+  blocked: { label: "Deactivated by Refurb Market", tone: "danger", help: "Refurb Market took this listing down. Contact us through Report issues." },
 };
 
-const FILTERS = ["all", "featured", "outbid", "oos", "paused"] as const;
+const FILTERS = ["all", "featured", "outbid", "oos", "paused", "low"] as const;
 
 export function SellerListings() {
   const [items, setItems] = useState<Offer[] | null>(null);
   const [fees, setFees] = useState<Fees>({ commissionRate: 0.08, fixedFee: 3.8 });
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
+  // ?filter=low from the home page's "Running low" card.
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>(() => {
+    const f = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("filter");
+    return (FILTERS as readonly string[]).includes(f || "") ? (f as (typeof FILTERS)[number]) : "all";
+  });
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Offer | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulk, setBulk] = useState<"" | "csv" | "edit">("");
+  const [notice, setNotice] = useState("");
+  const [defaults, setDefaults] = useState<Defaults | null>(null);
+  const [onVacation, setOnVacation] = useState(false);
 
   const load = useCallback(() => {
-    api<{ items: Offer[]; fees: Fees }>("/seller/offers")
+    api<{ items: Offer[]; fees: Fees; defaults?: Defaults; onVacation?: boolean }>("/seller/offers")
       .then((r) => {
         setError("");
         setItems(r.items);
         setFees(r.fees);
+        if (r.defaults) setDefaults(r.defaults);
+        setOnVacation(Boolean(r.onVacation));
       })
       .catch((e) => setError(e.message));
   }, []);
@@ -54,8 +97,11 @@ export function SellerListings() {
   useEffect(load, [load]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: items?.length || 0, featured: 0, outbid: 0, oos: 0, paused: 0 };
-    for (const o of items || []) c[o.status] += 1;
+    const c: Record<string, number> = { all: items?.length || 0, featured: 0, outbid: 0, oos: 0, paused: 0, blocked: 0, low: 0 };
+    for (const o of items || []) {
+      c[o.status] += 1;
+      if (o.lowStock && o.stock > 0) c.low += 1;
+    }
     return c;
   }, [items]);
 
@@ -63,10 +109,33 @@ export function SellerListings() {
     const needle = q.trim().toLowerCase();
     return (items || []).filter(
       (o) =>
-        (filter === "all" || o.status === filter) &&
+        (filter === "all" || (filter === "low" ? Boolean(o.lowStock && o.stock > 0) : o.status === filter)) &&
         (!needle || `${o.productName} ${o.variantName} ${o.sku}`.toLowerCase().includes(needle)),
     );
   }, [items, filter, q]);
+
+  const picked = useMemo(() => (items || []).filter((o) => selected.has(o._id)), [items, selected]);
+  const allShown = shown.length > 0 && shown.every((o) => selected.has(o._id));
+
+  function pick(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function pickAll() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const o of shown) {
+        if (allShown) next.delete(o._id);
+        else next.add(o._id);
+      }
+      return next;
+    });
+  }
 
   function replace(updated: Offer) {
     setItems((prev) => (prev || []).map((o) => (o._id === updated._id ? updated : o)));
@@ -85,11 +154,16 @@ export function SellerListings() {
     <Page>
       <PageHeader
         title="Listings"
-        sub={`Your offers on catalogue products. The cheapest in-stock offer is the one customers buy. Fees: ${(fees.commissionRate * 100).toFixed(0)}% + ${gbp(fees.fixedFee)} per item sold.`}
+        sub={`Your offers on catalogue products. The cheapest in-stock offer is the one customers buy. Standard fees: ${Number((fees.commissionRate * 100).toFixed(1))}% + ${gbp(fees.fixedFee)} per item sold (some categories differ; "You get" shows the real figure).`}
         actions={
-          <Link href="/products" className="inline-flex items-center gap-2 rounded-lg bg-mint px-3.5 py-2 text-sm font-medium text-on-accent">
-            <Plus className="h-4 w-4" /> New listing
-          </Link>
+          <>
+            <Button type="button" variant="ghost" onClick={() => setBulk("csv")} disabled={!items}>
+              <FileSpreadsheet className="h-4 w-4" /> Bulk upload
+            </Button>
+            <Link href="/products" className="inline-flex items-center gap-2 rounded-lg bg-mint px-3.5 py-2 text-sm font-medium text-on-accent">
+              <Plus className="h-4 w-4" /> New listing
+            </Link>
+          </>
         }
       />
 
@@ -106,7 +180,7 @@ export function SellerListings() {
                 filter === f ? "bg-mint-soft text-mint" : "text-muted hover:text-foreground"
               }`}
             >
-              {f === "all" ? "All" : STATUS[f].label} <span className="opacity-70">{counts[f]}</span>
+              {f === "all" ? "All" : f === "low" ? "Low stock" : STATUS[f].label} <span className="opacity-70">{counts[f]}</span>
             </button>
           ))}
         </div>
@@ -116,7 +190,34 @@ export function SellerListings() {
         </div>
       </div>
 
+      {onVacation ? (
+        <p role="status" className="rounded-lg border border-brass/40 bg-brass-soft px-4 py-2.5 text-sm text-brass">
+          Holiday mode is on: none of your listings are shown to customers.{" "}
+          <Link href="/#holiday" className="font-medium underline underline-offset-2">
+            Turn it off
+          </Link>
+        </p>
+      ) : null}
       {error ? <ErrorNote message={error} onRetry={load} /> : null}
+      {notice ? (
+        <p role="status" className="flex items-center justify-between gap-3 rounded-lg bg-mint-soft px-4 py-2.5 text-sm text-mint">
+          {notice}
+          <button type="button" onClick={() => setNotice("")} aria-label="Dismiss" className="rounded p-0.5 hover:bg-mint/10">
+            <X className="h-4 w-4" />
+          </button>
+        </p>
+      ) : null}
+      {picked.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-mint/30 bg-ink-raised px-4 py-2.5 text-sm">
+          <span className="font-medium text-foreground">{picked.length} selected</span>
+          <Button type="button" onClick={() => setBulk("edit")} className="py-1.5">
+            <SlidersHorizontal className="h-4 w-4" /> Edit price, stock or status
+          </Button>
+          <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-xs text-muted hover:text-foreground">
+            Clear selection
+          </button>
+        </div>
+      ) : null}
 
       <Card className="overflow-hidden">
         {!items && !error ? <Loading /> : null}
@@ -140,6 +241,9 @@ export function SellerListings() {
             <table className="w-full min-w-[860px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted">
+                  <th className="w-10 py-3 pl-5">
+                    <input type="checkbox" checked={allShown} onChange={pickAll} aria-label="Select all shown listings" className="h-4 w-4 accent-[var(--mint)]" />
+                  </th>
                   <th className="px-5 py-3 font-medium">Product</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 text-right font-medium">Your price</th>
@@ -152,7 +256,16 @@ export function SellerListings() {
               </thead>
               <tbody>
                 {shown.map((o) => (
-                  <tr key={o._id} className="border-b border-border last:border-0 hover:bg-ink-hover">
+                  <tr key={o._id} className={`border-b border-border last:border-0 hover:bg-ink-hover ${selected.has(o._id) ? "bg-mint-soft/30" : ""}`}>
+                    <td className="py-3 pl-5">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(o._id)}
+                        onChange={() => pick(o._id)}
+                        aria-label={`Select ${o.productName} ${o.variantName}`}
+                        className="h-4 w-4 accent-[var(--mint)]"
+                      />
+                    </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md bg-ink-hover">
@@ -167,17 +280,29 @@ export function SellerListings() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-5 py-3" title={STATUS[o.status].help}>
-                      <Pill tone={STATUS[o.status].tone}>{STATUS[o.status].label}</Pill>
+                    <td className="px-5 py-3" title={STATUS[o.status]?.help}>
+                      <div className="flex flex-col items-start gap-1">
+                        <Pill tone={STATUS[o.status]?.tone || "muted"}>{STATUS[o.status]?.label || o.status}</Pill>
+                        {o.status === "blocked" && o.moderation?.reason ? (
+                          <span className="max-w-[200px] text-xs text-danger">{o.moderation.reason}</span>
+                        ) : null}
+                        {o.lowStock && o.stock > 0 ? <Pill tone="brass">Low stock</Pill> : null}
+                      </div>
                     </td>
                     <td className="px-5 py-3 text-right font-medium text-foreground">{gbp(o.price)}</td>
                     <td className="px-5 py-3 text-right text-muted">
                       {o.winningPrice === null ? "None" : gbp(o.winningPrice)}
                       {o.competitors > 0 ? <span className="block text-xs">{o.competitors} other seller{o.competitors === 1 ? "" : "s"}</span> : null}
                     </td>
-                    <td className="px-5 py-3 text-right text-foreground">{gbp(netOf(o.price, fees.commissionRate, fees.fixedFee))}</td>
-                    <td className={`px-5 py-3 text-right ${o.stock === 0 ? "text-danger" : "text-foreground"}`}>{o.stock}</td>
+                    <td className="px-5 py-3 text-right text-foreground">{gbp(youGet(o, o.price, fees))}</td>
+                    <td className={`px-5 py-3 text-right ${o.stock === 0 ? "text-danger" : o.lowStock ? "text-brass" : "text-foreground"}`}>
+                      {o.stock}
+                      {o.dispatchLabel ? <span className="block text-xs text-muted">{o.dispatchLabel.replace(/^Dispatched /, "")}</span> : null}
+                    </td>
                     <td className="px-5 py-3">
+                      {o.status === "blocked" ? (
+                        <span className="text-xs text-muted">Off</span>
+                      ) : (
                       <button
                         type="button"
                         role="switch"
@@ -188,6 +313,7 @@ export function SellerListings() {
                       >
                         <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${o.active ? "left-[18px]" : "left-0.5"}`} />
                       </button>
+                      )}
                     </td>
                     <td className="px-5 py-3 text-right">
                       <button type="button" onClick={() => setEditing(o)} className="rounded-md p-1.5 text-muted hover:bg-ink-hover hover:text-foreground" aria-label={`Edit ${o.productName}`}>
@@ -202,10 +328,36 @@ export function SellerListings() {
         ) : null}
       </Card>
 
+      {defaults ? <ListingDefaults defaults={defaults} onSaved={(d) => { setDefaults(d); load(); }} /> : null}
+
+      {bulk === "csv" ? (
+        <CsvUploadDialog
+          offers={items || []}
+          onClose={() => setBulk("")}
+          onApplied={() => {
+            setSelected(new Set());
+            load();
+          }}
+        />
+      ) : null}
+      {bulk === "edit" && picked.length > 0 ? (
+        <BulkEditDialog
+          offers={picked}
+          onClose={() => setBulk("")}
+          onDone={(message) => {
+            setBulk("");
+            setSelected(new Set());
+            setNotice(message);
+            load();
+          }}
+        />
+      ) : null}
+
       {editing ? (
         <EditOffer
           offer={editing}
           fees={fees}
+          defaults={defaults}
           onClose={() => setEditing(null)}
           onSaved={(o) => {
             replace(o);
@@ -221,15 +373,77 @@ export function SellerListings() {
   );
 }
 
+function ListingDefaults({ defaults, onSaved }: { defaults: Defaults; onSaved: (d: Defaults) => void }) {
+  const [dispatchDays, setDispatchDays] = useState(String(defaults.dispatchDays));
+  const [level, setLevel] = useState(String(defaults.lowStockThreshold));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const dirty = dispatchDays !== String(defaults.dispatchDays) || level !== String(defaults.lowStockThreshold);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api<{ settings: { dispatchDays: number; lowStockThreshold: number } }>("/seller/ops/settings", {
+        method: "PUT",
+        body: { dispatchDays: Number(dispatchDays), lowStockThreshold: level === "" ? undefined : Number(level) },
+      });
+      onSaved({ dispatchDays: r.settings.dispatchDays, lowStockThreshold: r.settings.lowStockThreshold });
+      setMsg({ tone: "ok", text: "Saved." });
+    } catch (err) {
+      setMsg({ tone: "err", text: err instanceof Error ? err.message : "Could not save." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="p-5">
+      <form id="defaults" onSubmit={save} className="space-y-4" noValidate>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Listing defaults</h2>
+          <p className="mt-1 text-sm text-muted">
+            Used by every listing unless you set its own in Edit. Customers see your dispatch time on the product page, and late
+            dispatch is measured against it.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
+          <Field label="Dispatch time" htmlFor="def-dispatch" hint="Orders placed after 2pm or at the weekend count from the next working day.">
+            <select id="def-dispatch" value={dispatchDays} onChange={(e) => setDispatchDays(e.target.value)} className={inputCls}>
+              {DISPATCH_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Low-stock level" htmlFor="def-low" hint="We flag a listing (and email you, if that alert is on) when its stock falls to this.">
+            <input id="def-low" inputMode="numeric" value={level} onChange={(e) => setLevel(e.target.value)} className={inputCls} />
+          </Field>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button type="submit" busy={busy} disabled={!dirty}>
+            Save defaults
+          </Button>
+          {msg ? <p className={`text-sm ${msg.tone === "ok" ? "text-mint" : "text-danger"}`}>{msg.text}</p> : null}
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 function EditOffer({
   offer,
   fees,
+  defaults,
   onClose,
   onSaved,
   onDeleted,
 }: {
   offer: Offer;
   fees: Fees;
+  defaults: Defaults | null;
   onClose: () => void;
   onSaved: (o: Offer) => void;
   onDeleted: (id: string) => void;
@@ -237,6 +451,8 @@ function EditOffer({
   const [price, setPrice] = useState(String(offer.price));
   const [stock, setStock] = useState(String(offer.stock));
   const [sku, setSku] = useState(offer.sku);
+  const [dispatchDays, setDispatchDays] = useState(offer.dispatchDays === null || offer.dispatchDays === undefined ? "" : String(offer.dispatchDays));
+  const [lowLevel, setLowLevel] = useState(offer.lowStockThreshold === null || offer.lowStockThreshold === undefined ? "" : String(offer.lowStockThreshold));
   const [busy, setBusy] = useState<"" | "save" | "delete">("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
@@ -254,7 +470,13 @@ function EditOffer({
     try {
       const r = await api<{ offer: Offer }>(`/seller/offers/${offer._id}`, {
         method: "PATCH",
-        body: { price: Number(price), stock: Number(stock), sku },
+        body: {
+          price: Number(price),
+          stock: Number(stock),
+          sku,
+          dispatchDays: dispatchDays === "" ? null : Number(dispatchDays),
+          lowStockThreshold: lowLevel.trim() === "" ? null : Number(lowLevel),
+        },
       });
       onSaved(r.offer);
     } catch (err) {
@@ -301,9 +523,33 @@ function EditOffer({
           <Field label="Your SKU" htmlFor="ed-sku">
             <input id="ed-sku" value={sku} onChange={(e) => setSku(e.target.value)} className={inputCls} />
           </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Dispatch time" htmlFor="ed-dispatch">
+              <select id="ed-dispatch" value={dispatchDays} onChange={(e) => setDispatchDays(e.target.value)} className={inputCls}>
+                <option value="">
+                  Default{defaults ? ` (${DISPATCH_OPTIONS.find((o) => o.value === defaults.dispatchDays)?.label.toLowerCase()})` : ""}
+                </option>
+                {DISPATCH_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Low-stock level" htmlFor="ed-low">
+              <input
+                id="ed-low"
+                inputMode="numeric"
+                value={lowLevel}
+                onChange={(e) => setLowLevel(e.target.value)}
+                className={inputCls}
+                placeholder={defaults ? `Default (${defaults.lowStockThreshold})` : "Default"}
+              />
+            </Field>
+          </div>
           {Number.isFinite(p) && p > 0 ? (
             <p className="text-sm text-muted">
-              You get <span className="font-medium text-foreground">{gbp(netOf(p, fees.commissionRate, fees.fixedFee))}</span> per item sold.
+              You get <span className="font-medium text-foreground">{gbp(youGet(offer, p, fees))}</span> per item sold.
             </p>
           ) : null}
           {error ? <p className="text-sm text-danger">{error}</p> : null}

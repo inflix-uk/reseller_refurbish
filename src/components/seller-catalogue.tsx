@@ -235,6 +235,18 @@ function NewOffer({
   const [sku, setSku] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The fee checkout will really charge (seller, category or default rule).
+  const [fees, setFees] = useState<{ commissionRate: number; fixedFee: number } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api<{ fees: { commissionRate: number; fixedFee: number } }>(`/seller/fees/preview?productId=${encodeURIComponent(product.productId)}`)
+      .then((r) => live && setFees(r.fees))
+      .catch(() => live && setFees(null));
+    return () => {
+      live = false;
+    };
+  }, [product.productId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -259,6 +271,8 @@ function NewOffer({
   }
 
   const p = Number(price);
+  const rate = fees?.commissionRate ?? seller?.commissionRate ?? 0.08;
+  const fixed = fees?.fixedFee ?? seller?.fixedFee ?? 3.8;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="new-title" className="w-full max-w-md rounded-xl border border-border bg-ink-raised p-6 shadow-2xl">
@@ -287,8 +301,8 @@ function NewOffer({
           </Field>
           {seller && Number.isFinite(p) && p > 0 ? (
             <p className="text-sm text-muted">
-              You get <span className="font-medium text-foreground">{gbp(netOf(p, seller.commissionRate, seller.fixedFee))}</span> per item after{" "}
-              {(seller.commissionRate * 100).toFixed(0)}% + {gbp(seller.fixedFee)} fees.
+              You get <span className="font-medium text-foreground">{gbp(netOf(p, rate, fixed))}</span> per item after{" "}
+              {Number((rate * 100).toFixed(1))}% + {gbp(fixed)} fees.
             </p>
           ) : null}
           {error ? <p className="text-sm text-danger">{error}</p> : null}

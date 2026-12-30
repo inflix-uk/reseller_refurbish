@@ -33,10 +33,18 @@ function crumbsFor(pathname: string): Array<{ label: string; href: string }> {
       return { label: item?.label ?? LABELS[seg] ?? humanize(seg), href: seg === "boost" ? "/adboost" : href };
     }
     const parent = segs[0];
+    // Real records use database ids (24 hex chars), which mean nothing to a seller.
+    const dbId = /^[a-f0-9]{24}$/i.test(seg);
     const label =
       LABELS[seg] ??
       (parent === "returns"
-        ? `RTN-${seg}`
+        ? dbId
+          ? "Return"
+          : `RTN-${seg}`
+        : parent === "orders" && dbId
+          ? "Order"
+          : parent === "report-issues" && dbId
+            ? "Issue"
         : parent === "disputes"
           ? "Dispute case"
           : parent === "inbox"

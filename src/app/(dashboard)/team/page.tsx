@@ -1,5 +1,5 @@
-import { TeamPageView } from "@/components/team-page";
+import { SellerTeam } from "@/components/seller-team";
 
 export default function TeamPage() {
-  return <TeamPageView />;
+  return <SellerTeam />;
 }

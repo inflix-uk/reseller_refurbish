@@ -1,5 +1,5 @@
-import { SourcingInsightsView } from "@/components/sourcing-insights-page";
+import { SellerSourcing } from "@/components/seller-growth-sourcing";
 
 export default function SourcingInsightsPage() {
-  return <SourcingInsightsView />;
+  return <SellerSourcing />;
 }

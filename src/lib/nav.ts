@@ -25,8 +25,8 @@ export type NavItem = {
 };
 
 /**
- * Phase 1 (live data): Home, Orders, Listings, Products, My products, Payouts.
- * The other tabs still show their demo screens and will be connected later.
+ * Every tab shows live data from the backend. The older demo screens are
+ * kept in src/components for reference but are no longer routed.
  */
 export const mainNav: NavItem[] = [
   { label: "Home", href: "/", icon: Home },

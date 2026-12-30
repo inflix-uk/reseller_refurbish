@@ -1,5 +1,5 @@
-import { PartnershipsView } from "@/components/partnerships-page";
+import { SellerPartnerships } from "@/components/seller-growth-partnerships";
 
 export default function PartnershipsPage() {
-  return <PartnershipsView />;
+  return <SellerPartnerships />;
 }

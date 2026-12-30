@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
-import { api, type Seller } from "@/lib/api";
-import { useSeller } from "@/components/seller-session";
-import { Button, Card, Field, Page, PageHeader, inputCls } from "@/components/ui";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Info } from "lucide-react";
+import { api, setToken, type Seller } from "@/lib/api";
+import { ROLE_LABEL, useSeller } from "@/components/seller-session";
+import { SettingsTabs } from "@/components/seller-settings-tabs";
+import { Button, Card, ErrorNote, Field, Loading, Page, PageHeader, inputCls } from "@/components/ui";
 
 function Section({ id, title, sub, children }: { id: string; title: string; sub?: string; children: ReactNode }) {
   return (
@@ -35,15 +37,32 @@ function useSave() {
 }
 
 export function SellerSettings() {
-  const { seller, setSeller } = useSeller();
+  const { seller, setSeller, member, role, permissions } = useSeller();
   if (!seller) return null;
+  const email = member ? member.email : seller.email;
   return (
     <Page>
-      <PageHeader title="Settings" sub={`Signed in as ${seller.email}`} />
+      <PageHeader title="Settings" sub={member ? `Signed in as ${email} · ${ROLE_LABEL[role]} at ${seller.company}` : `Signed in as ${email}`} />
+      <SettingsTabs />
       <div className="grid max-w-3xl gap-6">
-        <Profile seller={seller} onSaved={setSeller} />
-        <Bank seller={seller} onSaved={setSeller} />
-        <Password />
+        {permissions.settings ? (
+          <>
+            <Profile seller={seller} onSaved={setSeller} />
+            {permissions.bank ? <Bank seller={seller} onSaved={setSeller} /> : null}
+            <Notifications />
+          </>
+        ) : (
+          <p className="flex items-start gap-2 rounded-xl border border-border bg-ink-raised px-4 py-3 text-sm text-muted">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-mint" />
+            Your role ({ROLE_LABEL[role]}) can&apos;t change the business settings. Ask the account owner if something needs to change.
+          </p>
+        )}
+        {permissions.settings && !permissions.bank ? (
+          <p className="flex items-start gap-2 text-sm text-muted">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" /> Only the account owner can see and change the bank details.
+          </p>
+        ) : null}
+        <Password memberEmail={member?.email} />
       </div>
     </Page>
   );
@@ -170,7 +189,81 @@ function Bank({ seller, onSaved }: { seller: Seller; onSaved: (s: Seller) => voi
   );
 }
 
-function Password() {
+type Alerts = { newOrder: boolean; returns: boolean; messages: boolean; payouts: boolean; lowStock: boolean };
+
+const ALERTS: { key: keyof Alerts; label: string; help: string }[] = [
+  { key: "newOrder", label: "New orders", help: "An email when a customer buys one of your listings." },
+  { key: "returns", label: "Returns and disputes", help: "When a customer asks for a return or opens a dispute." },
+  { key: "messages", label: "Customer messages", help: "When a customer writes to you in the inbox." },
+  { key: "payouts", label: "Payouts", help: "When a payout is sent to your bank." },
+  { key: "lowStock", label: "Low stock", help: "When a listing reaches its low-stock level." },
+];
+
+function Notifications() {
+  const [alerts, setAlerts] = useState<Alerts | null>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState<keyof Alerts | "">("");
+
+  const load = useCallback(() => {
+    api<{ notifications: Alerts }>("/seller/notifications")
+      .then((r) => {
+        setError("");
+        setAlerts(r.notifications);
+      })
+      .catch((e) => setError(e.message));
+  }, []);
+
+  useEffect(load, [load]);
+
+  async function toggle(key: keyof Alerts) {
+    if (!alerts) return;
+    const value = !alerts[key];
+    setAlerts({ ...alerts, [key]: value });
+    setSaving(key);
+    setError("");
+    try {
+      const r = await api<{ notifications: Alerts }>("/seller/notifications", { method: "PUT", body: { [key]: value } });
+      setAlerts(r.notifications);
+    } catch (e) {
+      setAlerts((a) => (a ? { ...a, [key]: !value } : a));
+      setError(e instanceof Error ? e.message : "Could not save.");
+    } finally {
+      setSaving("");
+    }
+  }
+
+  return (
+    <Section id="notifications" title="Email alerts" sub="Emails we send to the account email. Password and security emails are always sent.">
+      {error ? <ErrorNote message={error} onRetry={alerts ? undefined : load} /> : null}
+      {!alerts && !error ? <Loading /> : null}
+      {alerts ? (
+        <ul className="divide-y divide-border">
+          {ALERTS.map((a) => (
+            <li key={a.key} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+              <div>
+                <p className="text-sm font-medium text-foreground">{a.label}</p>
+                <p className="text-xs text-muted">{a.help}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={alerts[a.key]}
+                aria-label={a.label}
+                disabled={saving === a.key}
+                onClick={() => toggle(a.key)}
+                className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-60 ${alerts[a.key] ? "bg-mint" : "bg-border"}`}
+              >
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${alerts[a.key] ? "left-[18px]" : "left-0.5"}`} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Section>
+  );
+}
+
+function Password({ memberEmail }: { memberEmail?: string }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const { busy, run, note } = useSave();
@@ -178,15 +271,24 @@ function Password() {
   function submit(e: FormEvent) {
     e.preventDefault();
     run(async () => {
-      await api("/seller/me/password", { method: "PUT", body: { currentPassword: current, newPassword: next } });
+      const r = await api<{ message: string; token?: string }>("/seller/account/password", {
+        method: "PUT",
+        body: { currentPassword: current, newPassword: next },
+      });
+      // Other sessions are signed out; this one keeps going with the new token.
+      if (r.token) setToken(r.token);
       setCurrent("");
       setNext("");
-      return "Password changed.";
+      return r.message || "Password changed.";
     });
   }
 
   return (
-    <Section id="password" title="Password">
+    <Section
+      id="password"
+      title={memberEmail ? "Your password" : "Password"}
+      sub={memberEmail ? `The password you sign in with as ${memberEmail}. The seller account's own password stays with the primary seller.` : "Changing it signs you out on other devices."}
+    >
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         <Field label="Current password" htmlFor="p-cur">
           <input id="p-cur" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputCls} />

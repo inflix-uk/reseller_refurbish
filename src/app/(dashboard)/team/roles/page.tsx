@@ -1,5 +1,5 @@
-import { RolesPageView } from "@/components/roles-page";
+import { SellerTeamRoles } from "@/components/seller-team";
 
 export default function RolesPage() {
-  return <RolesPageView />;
+  return <SellerTeamRoles />;
 }

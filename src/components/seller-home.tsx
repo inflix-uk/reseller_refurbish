@@ -3,27 +3,34 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight } from "lucide-react";
-import { api } from "@/lib/api";
+import { ArrowRight, PackageX } from "lucide-react";
+import { api, media } from "@/lib/api";
 import { gbp } from "@/lib/format";
 import { useSeller } from "@/components/seller-session";
-import { Card, ErrorNote, Loading, Page, PageHeader, Stat } from "@/components/ui";
+import { HolidayCard } from "@/components/seller-holiday";
+import { Card, ErrorNote, Loading, Page, PageHeader, Pill, Stat, Thumb } from "@/components/ui";
 
 type Summary = {
   days: number;
   sales: number;
   orders: number;
   toDispatch: number;
-  listings: { total: number; featured: number; outbid: number; oos: number; paused: number };
+  finalCheck?: number;
+  lateToDispatch?: number;
+  listings: { total: number; featured: number; outbid: number; oos: number; paused: number; blocked?: number };
   balance: number;
   pending: number;
   series: Array<{ date: string; sales: number; orders: number }>;
+  lowStock?: Array<{ id: string; productName: string; variantName: string; sku: string; image: string; price: number; stock: number; threshold: number; state: "low" | "out" }>;
+  lowStockCount?: number;
+  outOfStockCount?: number;
+  lowStockThreshold?: number;
 };
 
 const RANGES = [7, 30, 90] as const;
 
 export function SellerHome() {
-  const { seller } = useSeller();
+  const { seller, member, permissions } = useSeller();
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState("");
@@ -39,12 +46,15 @@ export function SellerHome() {
 
   useEffect(load, [load]);
 
-  const bankMissing = seller && !(seller.bank?.sortCode && seller.bank?.accountNumber);
+  // Team members never get the bank details (they come back blank), so only
+  // the owner sees this prompt.
+  const bankMissing = seller && permissions.bank && !member && !(seller.bank?.sortCode && seller.bank?.accountNumber);
+  const firstName = member ? (member.name || "").split(/\s+/)[0] : seller?.firstName;
 
   return (
     <Page>
       <PageHeader
-        title={`Hello${seller?.firstName ? `, ${seller.firstName}` : ""}`}
+        title={`Hello${firstName ? `, ${firstName}` : ""}`}
         sub="Your sales, orders and listings on Refurb Market."
         actions={
           <div className="flex rounded-lg border border-border p-0.5" role="group" aria-label="Date range">
@@ -85,19 +95,64 @@ export function SellerHome() {
               label="Orders to dispatch"
               value={data.toDispatch}
               hint={
-                <Link href="/orders?state=to%20dispatch" className="text-mint hover:underline">
-                  View orders
-                </Link>
+                <>
+                  {data.lateToDispatch ? <span className="text-danger">{data.lateToDispatch} late · </span> : null}
+                  {data.finalCheck ? `${data.finalCheck} in final check · ` : null}
+                  <Link href="/orders?state=to%20dispatch" className="text-mint hover:underline">
+                    View orders
+                  </Link>
+                </>
               }
-              tone={data.toDispatch > 0 ? "brass" : undefined}
+              tone={data.lateToDispatch ? "danger" : data.toDispatch > 0 ? "brass" : undefined}
             />
             <Stat
               label="Live listings"
               value={`${data.listings.featured} of ${data.listings.total}`}
-              hint={`${data.listings.outbid} outbid · ${data.listings.oos} out of stock · ${data.listings.paused} paused`}
+              hint={`${data.listings.outbid} outbid · ${data.listings.oos} out of stock · ${data.listings.paused} paused${
+                data.listings.blocked ? ` · ${data.listings.blocked} deactivated` : ""
+              }`}
             />
             <Stat label="Owed to you" value={gbp(data.balance)} hint={`${gbp(data.pending)} more once dispatched`} />
           </div>
+
+          {data.lowStock && data.lowStock.length > 0 ? (
+            <Card className="overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <PackageX className="h-4 w-4 text-brass" aria-hidden /> Running low
+                </h2>
+                <p className="text-xs text-muted">
+                  {data.outOfStockCount ? `${data.outOfStockCount} out of stock · ` : ""}
+                  {data.lowStockCount ? `${data.lowStockCount} low · ` : ""}
+                  <Link href="/listings#defaults" className="text-mint hover:underline">
+                    Alert at {data.lowStockThreshold ?? 2} or fewer
+                  </Link>
+                </p>
+              </div>
+              <ul>
+                {data.lowStock.slice(0, 8).map((o) => (
+                  <li key={o.id} className="flex items-center gap-3 border-b border-border px-5 py-2.5 last:border-0">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-ink-hover">
+                      <Thumb src={media(o.image)} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm text-foreground">{o.productName}</p>
+                      <p className="truncate text-xs text-muted">
+                        {o.variantName}
+                        {o.sku ? ` · SKU ${o.sku}` : ""}
+                      </p>
+                    </div>
+                    <Pill tone={o.state === "out" ? "danger" : "brass"}>{o.state === "out" ? "Out of stock" : `${o.stock} left`}</Pill>
+                  </li>
+                ))}
+              </ul>
+              <div className="border-t border-border px-5 py-2.5">
+                <Link href="/listings?filter=low" className="inline-flex items-center gap-1 text-sm font-medium text-mint hover:underline">
+                  Restock listings <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </Card>
+          ) : null}
 
           <Card className="p-5">
             <h2 className="text-sm font-semibold text-foreground">Sales</h2>
@@ -137,6 +192,8 @@ export function SellerHome() {
               )}
             </div>
           </Card>
+
+          <HolidayCard />
 
           {data.listings.total === 0 ? (
             <Card className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">

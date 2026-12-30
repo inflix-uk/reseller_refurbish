@@ -52,6 +52,11 @@ export class ApiError extends Error {
 /** Fired when the token is rejected so the session can send the seller to /login. */
 export const SESSION_ENDED = "rm-seller-session-ended";
 
+/** Fired after the seller opens or answers a return, dispute, message or issue,
+ *  so the menu badges reload instead of waiting for their next poll. */
+export const COUNTS_CHANGED = "rm-seller-counts-changed";
+const CHANGES_COUNTS = /^\/seller\/(inbox|returns|disputes|issues)\/[^/?]+|^\/seller\/orders\/[^/?]+\/(cancel|dispatch)/;
+
 export async function api<T = unknown>(
   path: string,
   options: { method?: string; body?: unknown; auth?: boolean } = {},
@@ -73,12 +78,15 @@ export async function api<T = unknown>(
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (auth && (res.status === 401 || res.status === 403)) {
+    // 401 = no valid session. 403 with a `status` = the seller account itself is
+    // not active. A 403 without it is a team role limit: stay signed in.
+    if (auth && (res.status === 401 || (res.status === 403 && data && data.status))) {
       setToken(null);
       window.dispatchEvent(new Event(SESSION_ENDED));
     }
     throw new ApiError((data && data.message) || "Something went wrong. Please try again.", res.status);
   }
+  if (auth && CHANGES_COUNTS.test(path)) window.dispatchEvent(new Event(COUNTS_CHANGED));
   return data as T;
 }
 

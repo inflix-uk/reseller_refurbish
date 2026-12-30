@@ -4,7 +4,8 @@ import { PolicyView } from "@/components/legal-pages";
 import { getPolicy, policies } from "@/lib/legal-data";
 
 export function generateStaticParams() {
-  return policies.map((p) => ({ slug: p.slug }));
+  // seller-terms has its own live page (legal/seller-terms).
+  return policies.filter((p) => p.slug !== "seller-terms").map((p) => ({ slug: p.slug }));
 }
 
 async function Content({ params }: { params: Promise<{ slug: string }> }) {

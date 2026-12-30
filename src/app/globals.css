@@ -150,7 +150,9 @@ select:focus-visible {
 }
 
 .animate-fade-up {
-  animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* `backwards`, not `both`: a transform left on the page after the animation
+     would make every `position: fixed` modal inside it scroll with the page. */
+  animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes gift-float {

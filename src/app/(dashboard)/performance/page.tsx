@@ -1,5 +1,5 @@
-import { PerformancePageView } from "@/components/performance-page";
+import { SellerPerformance } from "@/components/seller-performance";
 
 export default function PerformancePage() {
-  return <PerformancePageView />;
+  return <SellerPerformance />;
 }

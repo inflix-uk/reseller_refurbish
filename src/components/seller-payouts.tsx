@@ -11,6 +11,9 @@ type PayoutData = {
   pending: number;
   paidOut: number;
   balance: number;
+  /** Refunds on returns/disputes that came off the balance. */
+  refunds?: number;
+  refundItems?: Array<{ caseId: string; reference: string; kind: string; orderId: string | null; orderNumber: string; amount: number; outcome: string; decidedBy: string; at: string | null }>;
   bankOnFile: boolean;
   fees: { commissionRate: number; fixedFee: number };
   payouts: Array<{ _id: string; amount: number; reference: string; note: string; paidAt: string }>;
@@ -67,12 +70,18 @@ export function SellerPayouts() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Owed to you" value={gbp(data.balance)} tone="mint" hint="Earned, not paid out yet" />
             <Stat label="After dispatch" value={gbp(data.pending)} hint="Paid orders you still need to send" />
-            <Stat label="Earned in total" value={gbp(data.earned)} />
+            <Stat
+              label="Earned in total"
+              value={gbp(data.earned)}
+              hint={data.refunds ? <span className="text-danger">−{gbp(data.refunds)} refunded to customers</span> : "After fees"}
+            />
             <Stat label="Paid out" value={gbp(data.paidOut)} />
           </div>
 
           <p className="text-xs text-muted">
-            Fees on every item sold: {(data.fees.commissionRate * 100).toFixed(0)}% of the price + {gbp(data.fees.fixedFee)}.
+            Owed to you = earned {gbp(data.earned)}
+            {data.refunds ? ` − refunds ${gbp(data.refunds)}` : ""} − paid out {gbp(data.paidOut)}. Standard fees: {Number((data.fees.commissionRate * 100).toFixed(1))}% of the price +{" "}
+            {gbp(data.fees.fixedFee)} per item (some categories and AdBoost differ; each order shows its real fee). Items cancelled before dispatch earn nothing.
           </p>
 
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -104,7 +113,9 @@ export function SellerPayouts() {
                           </td>
                           <td className="px-5 py-3">
                             <p className="max-w-[240px] truncate text-foreground">{l.productName}</p>
-                            <p className="text-xs text-muted">Qty {l.qty}</p>
+                            <p className="max-w-[240px] truncate text-xs text-muted">
+                              {l.variantName ? `${l.variantName} · ` : ""}Qty {l.qty}
+                            </p>
                           </td>
                           <td className="px-5 py-3 text-right text-foreground">{gbp(l.gross)}</td>
                           <td className="px-5 py-3 text-right text-muted">−{gbp(l.fees)}</td>
@@ -120,6 +131,7 @@ export function SellerPayouts() {
               )}
             </Card>
 
+            <div className="space-y-6">
             <Card className="h-fit overflow-hidden">
               <h2 className="border-b border-border px-5 py-3 text-sm font-semibold text-foreground">Payments to you</h2>
               {data.payouts.length === 0 ? (
@@ -138,6 +150,28 @@ export function SellerPayouts() {
                 </ul>
               )}
             </Card>
+
+            {data.refundItems && data.refundItems.length > 0 ? (
+              <Card className="h-fit overflow-hidden">
+                <h2 className="border-b border-border px-5 py-3 text-sm font-semibold text-foreground">Refunds taken off</h2>
+                <ul>
+                  {data.refundItems.map((r) => (
+                    <li key={r.caseId} className="flex items-center justify-between gap-3 border-b border-border px-5 py-3 last:border-0">
+                      <div className="min-w-0">
+                        <Link href={`/${r.kind === "dispute" ? "disputes" : "returns"}/${r.caseId}`} className="text-sm text-mint hover:underline">
+                          {r.reference}
+                        </Link>
+                        <p className="text-xs text-muted">
+                          Order {r.orderNumber} · {r.decidedBy === "admin" ? "decided by Refurb Market" : "you accepted"} · {shortDate(r.at)}
+                        </p>
+                      </div>
+                      <p className="font-medium text-danger">−{gbp(r.amount)}</p>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ) : null}
+            </div>
           </div>
         </>
       ) : null}

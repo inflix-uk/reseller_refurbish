@@ -1,5 +1,5 @@
-import { AdBoostPageView } from "@/components/adboost-page";
+import { SellerAdBoost } from "@/components/seller-adboost";
 
 export default function AdBoostPage() {
-  return <AdBoostPageView />;
+  return <SellerAdBoost />;
 }

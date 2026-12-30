@@ -1,5 +1,5 @@
-import { ReturnsPageView } from "@/components/returns-page";
+import { SellerReturns } from "@/components/seller-returns";
 
 export default function ReturnsPage() {
-  return <ReturnsPageView />;
+  return <SellerReturns />;
 }

@@ -1,5 +1,5 @@
-import { ReferView } from "@/components/refer-page";
+import { SellerRefer } from "@/components/seller-growth-refer";
 
 export default function ReferPage() {
-  return <ReferView />;
+  return <SellerRefer />;
 }

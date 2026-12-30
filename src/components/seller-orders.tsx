@@ -18,7 +18,20 @@ export type OrderLine = {
   gross: number;
   fees: number;
   net: number;
-  fulfilment: { status: string; carrier?: string; trackingNumber?: string; dispatchedAt?: string };
+  fulfilment: {
+    status: string;
+    carrier?: string;
+    trackingNumber?: string;
+    dispatchedAt?: string;
+    deliveredAt?: string;
+    deliveredBy?: "customer" | "seller" | "admin";
+    cancelledAt?: string;
+    cancelledBy?: "seller" | "customer" | "admin";
+    reason?: string;
+  };
+  /** Cancelled before dispatch: earns nothing, the customer is refunded. */
+  cancelled?: boolean;
+  refund?: { amount: number; status: string; at?: string } | null;
 };
 
 export type SellerOrder = {
@@ -26,17 +39,23 @@ export type SellerOrder = {
   orderNumber: string;
   createdAt: string;
   orderStatus: string;
-  state: "awaiting payment" | "to dispatch" | "dispatched" | "cancelled" | "refunded";
+  state: "awaiting payment" | "final check" | "to dispatch" | "dispatched" | "cancelled" | "refunded";
   customer: { name: string };
   lines: OrderLine[];
-  totals: { qty: number; gross: number; fees: number; net: number };
+  totals: { qty: number; gross: number; fees: number; net: number; refunded?: number };
   shipTo?: { name: string; address: string };
+  /** Delivery promise and the dispatch deadline it gives. */
+  dispatchDays?: number;
+  shipBy?: string | null;
+  late?: boolean;
+  canCancel?: boolean;
 };
 
 export const STATE_TONE: Record<SellerOrder["state"], "mint" | "brass" | "danger" | "muted"> = {
   "to dispatch": "brass",
   dispatched: "mint",
   "awaiting payment": "muted",
+  "final check": "muted",
   cancelled: "danger",
   refunded: "danger",
 };
@@ -45,11 +64,13 @@ const TABS = [
   { key: "", label: "All" },
   { key: "to dispatch", label: "To dispatch" },
   { key: "dispatched", label: "Dispatched" },
-  { key: "awaiting payment", label: "Awaiting payment" },
+  { key: "final check", label: "Final check" },
   { key: "cancelled", label: "Cancelled" },
 ] as const;
 
 export function SellerOrders() {
+  // ?state=... from links on the home page (the dashboard renders on the client
+  // only, inside SellerSession, so reading the URL here is safe).
   const [state, setState] = useState<string>(() =>
     typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("state") || "",
   );
@@ -151,7 +172,13 @@ export function SellerOrders() {
                     <td className="px-5 py-3 text-right text-foreground">{gbp(o.totals.gross)}</td>
                     <td className="px-5 py-3 text-right font-medium text-foreground">{gbp(o.totals.net)}</td>
                     <td className="px-5 py-3">
-                      <Pill tone={STATE_TONE[o.state]}>{o.state}</Pill>
+                      <Pill tone={o.late ? "danger" : STATE_TONE[o.state]}>{o.late ? "late" : o.state}</Pill>
+                      {o.state === "to dispatch" && o.shipBy ? (
+                        <span className={`block pt-1 text-xs ${o.late ? "text-danger" : "text-muted"}`}>Send by {shortDate(o.shipBy)}</span>
+                      ) : null}
+                      {o.lines.some((l) => l.cancelled) && o.state !== "cancelled" ? (
+                        <span className="block pt-1 text-xs text-muted">Part cancelled</span>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
